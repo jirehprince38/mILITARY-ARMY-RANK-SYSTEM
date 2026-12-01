@@ -1,19 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { RANKS } from "@/lib/ranks";
 
 export async function GET() {
   try {
     const sql = db();
-    // Keep the complete USMA rank catalog populated automatically.
-    for (const [index, rank] of RANKS.entries()) {
-      await sql`
-        INSERT INTO ranks (code, name, tier, sort_order)
-        VALUES (${rank[0]}, ${rank[1]}, ${rank[2]}, ${index + 1})
-        ON CONFLICT (code) DO UPDATE SET
-          name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order
-      `;
-    }
     const players = await sql`
       SELECT p.roblox_user_id, p.username, p.display_name, p.rank_code, r.name AS rank_name, r.tier, p.updated_at
       FROM players p JOIN ranks r ON r.code = p.rank_code
@@ -21,8 +11,9 @@ export async function GET() {
     `;
     const ranks = await sql`SELECT code, name, tier, sort_order FROM ranks ORDER BY sort_order`;
     return NextResponse.json({ players, ranks });
-  } catch {
-    return NextResponse.json({ error: "Database unavailable. Run database/schema.sql and configure DATABASE_URL." }, { status: 503 });
+  } catch (error) {
+    console.error("[v0] Failed to load players and ranks:", error);
+    return NextResponse.json({ error: "Database connection unavailable. Check the Neon integration and its database URL." }, { status: 503 });
   }
 }
 
@@ -32,7 +23,7 @@ export async function POST(req: NextRequest) {
   const action = body.action;
   if (action === "promote" || action === "demote") {
     const userId = String(body.userId || "");
-    if (!/^\\d{1,20}$/.test(userId)) return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
+    if (!/^\d{1,20}$/.test(userId)) return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
     try {
       const current = await db()`SELECT p.username, p.rank_code, r.sort_order FROM players p JOIN ranks r ON r.code = p.rank_code WHERE p.roblox_user_id = ${userId} LIMIT 1`;
       if (!current.length) return NextResponse.json({ error: "Player record not found." }, { status: 404 });
@@ -81,7 +72,8 @@ export async function POST(req: NextRequest) {
       VALUES (${String(account.id)}, ${account.name}, ${previous[0]?.rank_code || null}, ${rankCode}, 'dashboard-admin')
     `;
     return NextResponse.json({ ok: true, player: { userId: account.id, username: account.name, displayName: account.displayName, rankCode } });
-  } catch {
-    return NextResponse.json({ error: "Could not save rank. Check database setup." }, { status: 503 });
+  } catch (error) {
+    console.error("[v0] Failed to save rank:", error);
+    return NextResponse.json({ error: "Could not save rank. Check the Neon connection and database URL." }, { status: 503 });
   }
 }

@@ -16,12 +16,18 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const res = await fetch("/api/admin/players", { cache: "no-store" });
-    if (res.ok) {
+    try {
+      const res = await fetch("/api/admin/players", { cache: "no-store" });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not load personnel records.");
       setPlayers(data.players); setRanks(data.ranks);
+      setMessage("");
+    } catch (error) {
+      setPlayers([]); setRanks([]);
+      setMessage(error instanceof Error ? error.message : "Could not load personnel records.");
+    } finally {
+      setReady(true);
     }
-    setReady(true);
   }
   useEffect(() => { void load(); }, []);
 
@@ -50,7 +56,7 @@ export default function Home() {
   return <main className="shell">
     <header className="topbar"><div className="brand"><div className="mini-crest">U</div><div><b>USMA</b><span>RANK MANAGEMENT SYSTEM</span></div></div></header>
     <section className="hero"><p className="eyebrow">PERSONNEL COMMAND</p><h1>Command Dashboard</h1><p className="muted">Manage player records and assign official in-game ranks.</p></section>
-    <section className="stats"><div className="stat"><span>REGISTERED PERSONNEL</span><strong>{players.length}</strong></div><div className="stat"><span>AVAILABLE RANKS</span><strong>{ranks.length || 28}</strong></div><div className="stat"><span>RANK SYSTEM</span><strong>USMA</strong></div></section>
+    <section className="stats"><div className="stat"><span>REGISTERED PERSONNEL</span><strong>{players.length}</strong></div><div className="stat"><span>AVAILABLE RANKS</span><strong>{ranks.length}</strong></div><div className="stat"><span>RANK SYSTEM</span><strong>USMA</strong></div></section>
     <section className="panel">
       <div className="panel-head"><div><p className="eyebrow">PERSONNEL ACTION</p><h2>Assign a rank</h2></div></div>
       <form className="assign-form" onSubmit={assign}>
