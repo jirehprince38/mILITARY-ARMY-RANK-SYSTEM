@@ -15,13 +15,13 @@ export async function GET(req: NextRequest) {
         p.username,
         p.display_name,
         p.rank_code,
-        r.name AS rank_name,
-        r.tier,
+        COALESCE(r.name, CASE WHEN p.rank_code = 'CIVILIAN' THEN 'Civilian' ELSE p.rank_code END) AS rank_name,
+        COALESCE(r.tier, CASE WHEN p.rank_code = 'CIVILIAN' THEN 'Pre-Enlistment' ELSE 'Unknown' END) AS tier,
         p.division_name,
         p.division_rank,
         p.division_logo
       FROM players p
-      JOIN ranks r ON r.code = p.rank_code
+      LEFT JOIN ranks r ON r.code = p.rank_code
       WHERE p.roblox_user_id = ${userId}
       LIMIT 1
     `;
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ found: true, player: rows[0] }, {
-      headers: { "Cache-Control": "no-store" }
+      headers: { "Cache-Control": "no-store, max-age=0" }
     });
   } catch (error) {
     console.error("[USMA] Public rank API failed:", error);
