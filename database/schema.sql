@@ -10,9 +10,17 @@ CREATE TABLE IF NOT EXISTS players (
   username TEXT NOT NULL,
   display_name TEXT,
   rank_code TEXT NOT NULL REFERENCES ranks(code),
+  division_name TEXT,
+  division_rank TEXT,
+  division_logo TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_by TEXT NOT NULL DEFAULT 'system'
 );
+
+-- Safe migration for databases created with the earlier schema.
+ALTER TABLE players ADD COLUMN IF NOT EXISTS division_name TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS division_rank TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS division_logo TEXT;
 
 CREATE TABLE IF NOT EXISTS rank_audit (
   id BIGSERIAL PRIMARY KEY,
