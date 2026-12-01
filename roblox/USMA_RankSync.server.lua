@@ -1,177 +1,201 @@
--- USMA Website Rank Sync
--- Keep the original Overhead GUI template under this Script:
--- Overhead > BillboardGui > NameTag, RankTag, Frame > DivisionIcon, DivisionRankTag, DivisionTag
+-- USMA WEBSITE RANK SYNC
+-- Put this Script in ServerScriptService.
+-- Keep your ORIGINAL Overhead folder inside this Script:
+-- Overhead > BillboardGui > NameTag, RankTag,
+-- Frame > DivisionIcon, DivisionRankTag, DivisionTag
 -- Enable Game Settings > Security > Allow HTTP Requests.
 
-local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 
-local API_BASE = "https://rank-systemv2.vercel.app"
-local SYNC_INTERVAL = 60
-local SWITCH_TIME = 5
+local API_URL = "https://rank-systemv2.vercel.app/api/rank?userId="
+local SYNC_INTERVAL = 15
+local DEFAULT_RANK = "CIVILIAN"
+local DEFAULT_DIVISION = "USAF"
 
-local overheadTemplate = script:WaitForChild("Overhead"):WaitForChild("BillboardGui")
+local template = script:WaitForChild("Overhead"):WaitForChild("BillboardGui")
 
-local function typeText(label, value)
-    value = tostring(value or "")
-    label.Text = ""
-    for i = 1, #value do
-        if not label.Parent then return end
-        label.Text = string.sub(value, 1, i)
-        task.wait(0.025)
-    end
-end
-
-local function animateDivision(player, gui)
-    local frame = gui:FindFirstChild("Frame")
-    if not frame then return end
-
-    local divisionTag = frame:FindFirstChild("DivisionTag")
-    local divisionRankTag = frame:FindFirstChild("DivisionRankTag")
-    if not divisionTag or not divisionRankTag then return end
-
-    task.spawn(function()
-        local showDivision = true
-        while gui.Parent and player.Parent == Players do
-            local divisionName = player:GetAttribute("USMADivisionName") or ""
-            local divisionRank = player:GetAttribute("USMADivisionRank") or ""
-
-            if divisionName == "" and divisionRank == "" then
-                frame.Visible = false
-                divisionTag.Text = ""
-                divisionRankTag.Text = ""
-                task.wait(1)
-            else
-                frame.Visible = true
-                if showDivision and divisionName ~= "" then
-                    typeText(divisionTag, divisionName)
-                    divisionRankTag.Text = ""
-                elseif divisionRank ~= "" then
-                    typeText(divisionRankTag, divisionRank)
-                    divisionTag.Text = ""
-                else
-                    typeText(divisionTag, divisionName)
-                    divisionRankTag.Text = ""
-                end
-                showDivision = not showDivision
-                task.wait(SWITCH_TIME)
-            end
-        end
-    end)
-end
-
-local function updateOverhead(player)
-    local character = player.Character
-    if not character then return end
-    local head = character:FindFirstChild("Head")
-    if not head then return end
-
-    local gui = head:FindFirstChild("USMA_Overhead")
-    if not gui then
-        gui = overheadTemplate:Clone()
-        gui.Name = "USMA_Overhead"
-        gui.Adornee = head
-        gui.Parent = head
-        animateDivision(player, gui)
-    end
-
+local function getLabels(gui)
     local nameTag = gui:FindFirstChild("NameTag", true)
     local rankTag = gui:FindFirstChild("RankTag", true)
     local frame = gui:FindFirstChild("Frame", true)
 
-    if nameTag then
-        nameTag.Text = player:GetAttribute("USMADisplayName") or player.DisplayName
+    if not nameTag or not rankTag or not frame then
+        warn("[USMA] Missing NameTag, RankTag, or Frame in original overhead.")
+        return nil
     end
 
-    -- Display the exact rank code from the website rank list (RCT, PVT, PFC, etc.).
-    if rankTag then
-        rankTag.Text = player:GetAttribute("USMARankCode") or "UNASSIGNED"
+    local divisionTag = frame:FindFirstChild("DivisionTag", true)
+    local divisionRankTag = frame:FindFirstChild("DivisionRankTag", true)
+    local divisionIcon = frame:FindFirstChild("DivisionIcon", true)
+
+    if not divisionTag or not divisionRankTag or not divisionIcon then
+        warn("[USMA] Missing a division element in original overhead Frame.")
+        return nil
     end
 
-    if frame then
-        local icon = frame:FindFirstChild("DivisionIcon")
-        local divisionName = player:GetAttribute("USMADivisionName") or ""
-        local divisionRank = player:GetAttribute("USMADivisionRank") or ""
-        local divisionLogo = player:GetAttribute("USMADivisionLogo") or ""
+    return nameTag, rankTag, frame, divisionTag, divisionRankTag, divisionIcon
+end
 
-        frame.Visible = divisionName ~= "" or divisionRank ~= ""
-        if icon then
-            icon.Image = string.match(divisionLogo, "^rbxassetid://") and divisionLogo or ""
-            icon.Visible = divisionLogo ~= "" and string.match(divisionLogo, "^rbxassetid://") ~= nil
-        end
+local function getOrCreateOverhead(player, character)
+    local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 10)
+    if not head then return nil end
+
+    local gui = head:FindFirstChild("USMA_Overhead")
+    if gui then
+        return gui
     end
+
+    -- Remove only duplicate copies created by this system. Keep unrelated GUI objects untouched.
+    gui = template:Clone()
+    gui.Name = "USMA_Overhead"
+    gui.Adornee = head
+    gui.Parent = head
+
+    local nameTag, rankTag, frame, divisionTag, divisionRankTag, divisionIcon = getLabels(gui)
+    if not nameTag then
+        gui:Destroy()
+        return nil
+    end
+
+    -- Clear the original placeholder texts so "JOIN THE ARMY" cannot remain visible.
+    nameTag.Text = player.DisplayName
+    rankTag.Text = DEFAULT_RANK
+    divisionTag.Text = DEFAULT_DIVISION
+    divisionRankTag.Text = ""
+    divisionIcon.Image = ""
+    divisionIcon.Visible = false
+    frame.Visible = true
+
+    return gui
+end
+
+local function applyPlayerData(player)
+    local character = player.Character
+    if not character then return end
+
+    local gui = getOrCreateOverhead(player, character)
+    if not gui then return end
+
+    local nameTag, rankTag, frame, divisionTag, divisionRankTag, divisionIcon = getLabels(gui)
+    if not nameTag then return end
+
+    local rankCode = tostring(player:GetAttribute("USMARankCode") or DEFAULT_RANK)
+    local displayName = tostring(player:GetAttribute("USMADisplayName") or player.DisplayName)
+    local divisionName = tostring(player:GetAttribute("USMADivisionName") or DEFAULT_DIVISION)
+    local divisionRank = tostring(player:GetAttribute("USMADivisionRank") or "")
+    local divisionLogo = tostring(player:GetAttribute("USMADivisionLogo") or "")
+
+    -- Each label has ONE job. RankTag never receives division text.
+    nameTag.Text = displayName
+    rankTag.Text = rankCode
+    divisionTag.Text = divisionName
+    divisionRankTag.Text = divisionRank
+    frame.Visible = true
+
+    if divisionLogo:match("^rbxassetid://%d+$") then
+        divisionIcon.Image = divisionLogo
+        divisionIcon.Visible = true
+    else
+        divisionIcon.Image = ""
+        divisionIcon.Visible = false
+    end
+end
+
+local function setDefaultAttributes(player)
+    player:SetAttribute("USMARankCode", DEFAULT_RANK)
+    player:SetAttribute("USMADisplayName", player.DisplayName)
+    player:SetAttribute("USMADivisionName", DEFAULT_DIVISION)
+    player:SetAttribute("USMADivisionRank", "")
+    player:SetAttribute("USMADivisionLogo", "")
 end
 
 local function syncRank(player)
-    local url = API_BASE .. "/api/rank?userId=" .. tostring(player.UserId)
+    local url = API_URL .. tostring(player.UserId)
+
     local ok, response = pcall(function()
-        return HttpService:GetAsync(url)
+        return HttpService:GetAsync(url, false)
     end)
+
     if not ok then
-        warn("[USMA] Rank lookup failed for " .. player.Name .. ": " .. tostring(response))
+        warn("[USMA] API request failed for " .. player.Name .. ": " .. tostring(response))
+        -- Keep the last known rank. Do not overwrite a promoted player because of a temporary API error.
+        applyPlayerData(player)
         return
     end
 
-    local decodedOk, data = pcall(function()
+    local decodeOk, data = pcall(function()
         return HttpService:JSONDecode(response)
     end)
-    if not decodedOk then
-        warn("[USMA] Invalid API response for " .. player.Name)
+
+    if not decodeOk or type(data) ~= "table" then
+        warn("[USMA] API returned invalid JSON for " .. player.Name)
+        applyPlayerData(player)
         return
     end
 
-    local record = data.player
-    if not data.found or not record then
-        player:SetAttribute("USMARankCode", "UNASSIGNED")
+    if data.found == true and type(data.player) == "table" then
+        local record = data.player
+        local rankCode = tostring(record.rank_code or DEFAULT_RANK)
+        local divisionName = tostring(record.division_name or (rankCode == "CIVILIAN" and DEFAULT_DIVISION or "USMA"))
+
+        -- Prevent old placeholder copy from being displayed as a real division.
+        if divisionName:upper() == "JOIN THE ARMY" then
+            divisionName = rankCode == "CIVILIAN" and DEFAULT_DIVISION or "USMA"
+        end
+
+        player:SetAttribute("USMARankCode", rankCode)
+        player:SetAttribute("USMADisplayName", tostring(record.display_name or record.username or player.DisplayName))
+        player:SetAttribute("USMADivisionName", divisionName)
+        player:SetAttribute("USMADivisionRank", tostring(record.division_rank or ""))
+        player:SetAttribute("USMADivisionLogo", tostring(record.division_logo or ""))
+
+        print("[USMA] Synced " .. player.Name .. " => " .. rankCode .. " / " .. divisionName)
+    elseif data.found == false then
+        -- A player not yet registered appears as a new trainee.
+        player:SetAttribute("USMARankCode", DEFAULT_RANK)
         player:SetAttribute("USMADisplayName", player.DisplayName)
-        player:SetAttribute("USMADivisionName", "")
+        player:SetAttribute("USMADivisionName", DEFAULT_DIVISION)
         player:SetAttribute("USMADivisionRank", "")
         player:SetAttribute("USMADivisionLogo", "")
+        print("[USMA] " .. player.Name .. " is not registered; showing CIVILIAN / USAF.")
     else
-        player:SetAttribute("USMARankCode", record.rank_code or "UNASSIGNED")
-        player:SetAttribute("USMADisplayName", record.display_name or record.username or player.DisplayName)
-        player:SetAttribute("USMADivisionName", record.division_name or "")
-        player:SetAttribute("USMADivisionRank", record.division_rank or "")
-        player:SetAttribute("USMADivisionLogo", record.division_logo or "")
-        print("[USMA] Synced " .. player.Name .. " rank code: " .. tostring(record.rank_code))
+        warn("[USMA] Unexpected API response for " .. player.Name)
     end
 
-    updateOverhead(player)
+    applyPlayerData(player)
 end
 
 local function setupPlayer(player)
-    player:SetAttribute("USMARankCode", "UNASSIGNED")
-    player:SetAttribute("USMADisplayName", player.DisplayName)
-    player:SetAttribute("USMADivisionName", "")
-    player:SetAttribute("USMADivisionRank", "")
-    player:SetAttribute("USMADivisionLogo", "")
+    setDefaultAttributes(player)
 
-    for _, attribute in ipairs({
+    for _, attributeName in ipairs({
         "USMARankCode",
         "USMADisplayName",
         "USMADivisionName",
         "USMADivisionRank",
         "USMADivisionLogo"
     }) do
-        player:GetAttributeChangedSignal(attribute):Connect(function()
-            updateOverhead(player)
+        player:GetAttributeChangedSignal(attributeName):Connect(function()
+            applyPlayerData(player)
         end)
     end
 
     player.CharacterAdded:Connect(function(character)
         character:WaitForChild("Head", 10)
-        updateOverhead(player)
+        applyPlayerData(player)
         task.spawn(syncRank, player)
     end)
 
     if player.Character then
         task.spawn(function()
             player.Character:WaitForChild("Head", 10)
-            updateOverhead(player)
+            applyPlayerData(player)
+            syncRank(player)
         end)
+    else
+        task.spawn(syncRank, player)
     end
-
-    task.spawn(syncRank, player)
 
     task.spawn(function()
         while player.Parent == Players do
@@ -184,6 +208,9 @@ local function setupPlayer(player)
 end
 
 Players.PlayerAdded:Connect(setupPlayer)
+
 for _, player in ipairs(Players:GetPlayers()) do
     task.spawn(setupPlayer, player)
 end
+
+print("[USMA] Website rank sync loaded. Refresh interval: " .. SYNC_INTERVAL .. " seconds.")
