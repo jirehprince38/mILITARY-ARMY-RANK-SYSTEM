@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { RANKS } from "@/lib/ranks";
 
 export async function GET() {
   try {
     const sql = db();
+    // Keep the complete USMA rank catalog populated automatically.
+    for (const [index, rank] of RANKS.entries()) {
+      await sql`
+        INSERT INTO ranks (code, name, tier, sort_order)
+        VALUES (${rank[0]}, ${rank[1]}, ${rank[2]}, ${index + 1})
+        ON CONFLICT (code) DO UPDATE SET
+          name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order
+      `;
+    }
     const players = await sql`
       SELECT p.roblox_user_id, p.username, p.display_name, p.rank_code, r.name AS rank_name, r.tier, p.updated_at
       FROM players p JOIN ranks r ON r.code = p.rank_code
