@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS players (
   updated_by TEXT NOT NULL DEFAULT 'system'
 );
 
--- Safe migration for databases created with the earlier schema.
 ALTER TABLE players ADD COLUMN IF NOT EXISTS division_name TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS division_rank TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS division_logo TEXT;
@@ -31,6 +30,12 @@ CREATE TABLE IF NOT EXISTS rank_audit (
   changed_by TEXT NOT NULL,
   changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Special pre-enlistment status. The 28 official military ranks remain unchanged.
+INSERT INTO ranks (code, name, tier, sort_order)
+VALUES ('CIVILIAN', 'Civilian', 'Pre-Enlistment', 0)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order;
 
 INSERT INTO ranks (code, name, tier, sort_order) VALUES
 ('RCT','Recruit','Enlisted',1),
@@ -62,4 +67,4 @@ INSERT INTO ranks (code, name, tier, sort_order) VALUES
 ('GEN','General','Commissioned Officer',27),
 ('GA','General of the Army','Commissioned Officer',28)
 ON CONFLICT (code) DO UPDATE SET
-  name=EXCLUDED.name, tier=EXCLUDED.tier, sort_order=EXCLUDED.sort_order;
+  name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order;
