@@ -18,6 +18,25 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
+
+  const action = body.action;
+  if (action === "promote" || action === "demote") {
+    const userId = String(body.userId || "");
+    if (!/^\\d{1,20}$/.test(userId)) return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
+    try {
+      const current = await db()`SELECT p.username, p.rank_code, r.sort_order FROM players p JOIN ranks r ON r.code = p.rank_code WHERE p.roblox_user_id = ${userId} LIMIT 1`;
+      if (!current.length) return NextResponse.json({ error: "Player record not found." }, { status: 404 });
+      const nextOrder = Number(current[0].sort_order) + (action === "promote" ? -1 : 1);
+      const next = await db()`SELECT code, name FROM ranks WHERE sort_order = ${nextOrder} LIMIT 1`;
+      if (!next.length) return NextResponse.json({ error: action === "promote" ? "Already at the highest rank." : "Already at the lowest rank." }, { status: 409 });
+      await db()`UPDATE players SET rank_code = ${next[0].code}, updated_at = NOW(), updated_by = 'dashboard-admin' WHERE roblox_user_id = ${userId}`;
+      await db()`INSERT INTO rank_audit (roblox_user_id, username, old_rank_code, new_rank_code, changed_by) VALUES (${userId}, ${current[0].username}, ${current[0].rank_code}, ${next[0].code}, 'dashboard-admin')`;
+      return NextResponse.json({ ok: true, player: { username: current[0].username, rankCode: next[0].code, rankName: next[0].name } });
+    } catch {
+      return NextResponse.json({ error: "Could not change rank. Check database setup." }, { status: 503 });
+    }
+  }
+
   const username = typeof body.username === "string" ? body.username.trim() : "";
   const rankCode = typeof body.rankCode === "string" ? body.rankCode.trim().toUpperCase() : "";
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || !/^[A-Z0-9]{2,4}$/.test(rankCode)) {
