@@ -7,8 +7,6 @@ type Player = { roblox_user_id: number; username: string; display_name: string; 
 
 export default function Home() {
   const [ready, setReady] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [password, setPassword] = useState("");
   const [players, setPlayers] = useState<Player[]>([]);
   const [ranks, setRanks] = useState<Rank[]>([]);
   const [username, setUsername] = useState("");
@@ -23,19 +21,11 @@ export default function Home() {
       const data = await res.json();
       setPlayers(data.players); setRanks(data.ranks);
       if (data.ranks.length) setRankCode(data.ranks[0].code);
-      setAuthenticated(true);
-    } else setAuthenticated(false);
+    }
     setReady(true);
   }
   useEffect(() => { void load(); }, []);
 
-  async function login(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setMessage("");
-    const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
-    setBusy(false);
-    if (!res.ok) { setMessage("Incorrect password."); return; }
-    setPassword(""); await load();
-  }
   async function assign(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMessage("");
     const res = await fetch("/api/admin/players", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, rankCode }) });
@@ -45,28 +35,11 @@ export default function Home() {
     setMessage(`Updated @${data.player.username} to ${rankCode}.`);
     setUsername(""); await load();
   }
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setAuthenticated(false); setPlayers([]); setRanks([]);
-  }
-
   const filtered = useMemo(() => players.filter(p => `${p.username} ${p.display_name} ${p.rank_name}`.toLowerCase().includes(search.toLowerCase())), [players, search]);
   if (!ready) return <main className="center"><div className="loader">USMA</div><p>Loading secure dashboard…</p></main>;
 
-  if (!authenticated) return <main className="login-wrap">
-    <section className="login-card">
-      <div className="crest">U</div><p className="eyebrow">UNITED STATES MILITARY ACADEMY</p>
-      <h1>Rank Management</h1><p className="muted">Authorized personnel only</p>
-      <form onSubmit={login} className="stack">
-        <label>Admin password<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
-        <button disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-      </form>
-      {message && <p className="notice">{message}</p>}
-    </section>
-  </main>;
-
   return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="mini-crest">U</div><div><b>USMA</b><span>RANK MANAGEMENT SYSTEM</span></div></div><button className="ghost" onClick={logout}>Sign out</button></header>
+    <header className="topbar"><div className="brand"><div className="mini-crest">U</div><div><b>USMA</b><span>RANK MANAGEMENT SYSTEM</span></div></div></header>
     <section className="hero"><p className="eyebrow">PERSONNEL COMMAND</p><h1>Command Dashboard</h1><p className="muted">Manage player records and assign official in-game ranks.</p></section>
     <section className="stats"><div className="stat"><span>REGISTERED PERSONNEL</span><strong>{players.length}</strong></div><div className="stat"><span>AVAILABLE RANKS</span><strong>{ranks.length || 28}</strong></div><div className="stat"><span>RANK SYSTEM</span><strong>USMA</strong></div></section>
     <section className="panel">
