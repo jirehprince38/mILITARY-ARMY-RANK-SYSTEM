@@ -10,6 +10,7 @@ type Player = {
   rank_code: string;
   rank_name: string;
   tier: string;
+  division_name?: string | null;
 };
 
 export default function Home() {
@@ -17,7 +18,7 @@ export default function Home() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [ranks, setRanks] = useState<Rank[]>([]);
   const [username, setUsername] = useState("");
-  const [rankCode, setRankCode] = useState("RCT");
+  const [rankCode, setRankCode] = useState("CIVILIAN");
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,8 +51,9 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Unable to save player.");
-      setMessage(`Saved @${data.player.username} as ${data.player.rankName} (${data.player.rankCode}).`);
+      setMessage(`Saved @${data.player.username} as ${data.player.rankName} (${data.player.rankCode}) — ${data.player.divisionName}.`);
       setUsername("");
+      setRankCode("CIVILIAN");
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save player.");
@@ -71,7 +73,7 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Unable to change rank.");
-      setMessage(`@${data.player.username} is now ${data.player.rankName} (${data.player.rankCode}).`);
+      setMessage(`@${data.player.username} is now ${data.player.rankName} (${data.player.rankCode}) — ${data.player.divisionName}.`);
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to change rank.");
@@ -81,7 +83,7 @@ export default function Home() {
   }
 
   const filtered = useMemo(() => players.filter(p =>
-    `${p.username} ${p.display_name || ""} ${p.rank_name}`
+    `${p.username} ${p.display_name || ""} ${p.rank_name} ${p.division_name || ""}`
       .toLowerCase().includes(search.toLowerCase())
   ), [players, search]);
 
@@ -98,12 +100,13 @@ export default function Home() {
     <section className="hero">
       <p className="eyebrow">PERSONNEL COMMAND</p>
       <h1>Command Dashboard</h1>
-      <p className="muted">Add a Roblox player and assign their military rank.</p>
+      <p className="muted">Register trainees as CIVILIAN / USAF. After reviewing the instructor's proof, promote them to Recruit / USMA.</p>
     </section>
 
     <section className="stats">
       <div className="stat"><span>REGISTERED PERSONNEL</span><strong>{players.length}</strong></div>
-      <div className="stat"><span>AVAILABLE RANKS</span><strong>{ranks.length || 28}</strong></div>
+      <div className="stat"><span>AVAILABLE RANKS / STATUS</span><strong>{ranks.length}</strong></div>
+      <div className="stat"><span>AWAITING TRAINING / APPROVAL</span><strong>{players.filter(p => p.rank_code === "CIVILIAN").length}</strong></div>
     </section>
 
     <section className="panel">
@@ -114,15 +117,15 @@ export default function Home() {
         <label>Player name (Roblox username)
           <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Enter exact Roblox username" required minLength={3} maxLength={20} />
         </label>
-        <label>Military rank
+        <label>Initial status
           <select value={rankCode} onChange={e => setRankCode(e.target.value)}>
-            {ranks.map(r => <option key={r.code} value={r.code}>{r.sort_order}. {r.name} ({r.code})</option>)}
+            {ranks.map(r => <option key={r.code} value={r.code}>{r.sort_order === 0 ? "Pre-enlistment" : r.sort_order + "."} {r.name} ({r.code})</option>)}
           </select>
         </label>
         <button disabled={busy || !ranks.length || !username.trim()}>{busy ? "Saving…" : "Save personnel"}</button>
       </form>
       {message && <p className="notice">{message}</p>}
-      <p className="muted">Only the Roblox username and rank are needed. The website finds the account automatically.</p>
+      <p className="muted">Default is CIVILIAN / USAF. You review the instructor's screenshot yourself, then use Promote to approve the trainee as RCT / USMA.</p>
     </section>
 
     <section className="panel">
@@ -130,17 +133,17 @@ export default function Home() {
         <div><p className="eyebrow">ROSTER DATABASE</p><h2>Personnel records</h2></div>
         <span className="count">{players.length} RECORDS</span>
       </div>
-      <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or rank…" />
+      <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, rank, or division…" />
       <div className="table-wrap">
         <table>
-          <thead><tr><th>PERSONNEL</th><th>RANK</th><th>ACTIONS</th></tr></thead>
+          <thead><tr><th>PERSONNEL</th><th>RANK / DIVISION</th><th>ACTIONS</th></tr></thead>
           <tbody>
             {filtered.map(p => <tr key={p.roblox_user_id}>
               <td><b>{p.display_name || p.username}</b><small>@{p.username}</small></td>
-              <td><span className="rank-pill">{p.rank_code}</span> {p.rank_name}</td>
+              <td><span className="rank-pill">{p.rank_code}</span> {p.rank_name}<small>{p.division_name || "No division"}</small></td>
               <td><div className="rank-actions">
-                <button type="button" disabled={busy || p.rank_code === ranks[0]?.code} onClick={() => changeRank(p, "promote")}>Promote</button>
-                <button type="button" className="secondary" disabled={busy || p.rank_code === ranks[ranks.length - 1]?.code} onClick={() => changeRank(p, "demote")}>Demote</button>
+                <button type="button" disabled={busy || p.rank_code === "GA"} onClick={() => changeRank(p, "promote")}>{p.rank_code === "CIVILIAN" ? "Approve → Recruit" : "Promote"}</button>
+                <button type="button" className="secondary" disabled={busy || p.rank_code === "CIVILIAN"} onClick={() => changeRank(p, "demote")}>Demote</button>
               </div></td>
             </tr>)}
             {!filtered.length && <tr><td colSpan={3} className="empty">No personnel records found.</td></tr>}
