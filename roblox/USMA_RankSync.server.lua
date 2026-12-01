@@ -1,18 +1,16 @@
--- USMA Premium Rank Overhead + API Sync
+-- USMA Rank Overhead + Website API Sync
 -- Place this Script in ServerScriptService.
 -- Enable: Game Settings > Security > Allow HTTP Requests.
--- Replace API_BASE with your deployed Vercel project URL.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
-local API_BASE = "https://YOUR-PROJECT.vercel.app"
+local API_BASE = "https://rank-systemv2.vercel.app"
 local SYNC_INTERVAL = 60
 
 local GOLD = Color3.fromRGB(218, 181, 112)
 local DARK = Color3.fromRGB(13, 18, 25)
 local WHITE = Color3.fromRGB(245, 247, 250)
-local MUTED = Color3.fromRGB(174, 184, 197)
 
 local function updateOverhead(player)
     local character = player.Character
@@ -23,6 +21,7 @@ local function updateOverhead(player)
 
     local rankName = player:GetAttribute("USMARankName") or "Unassigned"
     local rankCode = player:GetAttribute("USMARankCode") or "UNASSIGNED"
+    local displayName = player:GetAttribute("USMADisplayName") or player.DisplayName
 
     local gui = head:FindFirstChild("USMA_RankOverhead")
     if not gui then
@@ -32,8 +31,8 @@ local function updateOverhead(player)
         gui.AlwaysOnTop = true
         gui.LightInfluence = 0
         gui.MaxDistance = 125
-        gui.Size = UDim2.fromOffset(230, 76)
-        gui.StudsOffset = Vector3.new(0, 3.15, 0)
+        gui.Size = UDim2.fromOffset(220, 58)
+        gui.StudsOffset = Vector3.new(0, 3.1, 0)
         gui.Parent = head
 
         local card = Instance.new("Frame")
@@ -66,55 +65,37 @@ local function updateOverhead(player)
         rank.Name = "Rank"
         rank.BackgroundTransparency = 1
         rank.Position = UDim2.fromOffset(17, 5)
-        rank.Size = UDim2.new(1, -25, 0, 25)
+        rank.Size = UDim2.new(1, -25, 0, 22)
         rank.Font = Enum.Font.GothamBold
         rank.TextColor3 = GOLD
-        rank.TextScaled = true
+        rank.TextSize = 16
+        rank.TextTruncate = Enum.TextTruncate.AtEnd
         rank.TextXAlignment = Enum.TextXAlignment.Center
         rank.Parent = card
-        local rankLimit = Instance.new("UITextSizeConstraint")
-        rankLimit.MinTextSize = 11
-        rankLimit.MaxTextSize = 18
-        rankLimit.Parent = rank
 
-        local username = Instance.new("TextLabel")
-        username.Name = "Username"
-        username.BackgroundTransparency = 1
-        username.Position = UDim2.fromOffset(17, 29)
-        username.Size = UDim2.new(1, -25, 0, 21)
-        username.Font = Enum.Font.GothamMedium
-        username.TextColor3 = WHITE
-        username.TextScaled = true
-        username.TextXAlignment = Enum.TextXAlignment.Center
-        username.Parent = card
-        local usernameLimit = Instance.new("UITextSizeConstraint")
-        usernameLimit.MinTextSize = 10
-        usernameLimit.MaxTextSize = 15
-        usernameLimit.Parent = username
-
-        local unit = Instance.new("TextLabel")
-        unit.Name = "Unit"
-        unit.BackgroundTransparency = 1
-        unit.Position = UDim2.fromOffset(17, 51)
-        unit.Size = UDim2.new(1, -25, 0, 16)
-        unit.Font = Enum.Font.GothamBold
-        unit.Text = "U N I T E D   S T A T E S   M I L I T A R Y   A C A D E M Y"
-        unit.TextColor3 = MUTED
-        unit.TextScaled = true
-        unit.TextXAlignment = Enum.TextXAlignment.Center
-        unit.Parent = card
-        local unitLimit = Instance.new("UITextSizeConstraint")
-        unitLimit.MinTextSize = 6
-        unitLimit.MaxTextSize = 9
-        unitLimit.Parent = unit
+        local name = Instance.new("TextLabel")
+        name.Name = "Name"
+        name.BackgroundTransparency = 1
+        name.Position = UDim2.fromOffset(17, 30)
+        name.Size = UDim2.new(1, -25, 0, 19)
+        name.Font = Enum.Font.GothamMedium
+        name.TextColor3 = WHITE
+        name.TextSize = 14
+        name.TextTruncate = Enum.TextTruncate.AtEnd
+        name.TextXAlignment = Enum.TextXAlignment.Center
+        name.Parent = card
     end
 
     local card = gui:FindFirstChild("Card")
     if not card then return end
     local rankLabel = card:FindFirstChild("Rank")
-    local usernameLabel = card:FindFirstChild("Username")
-    if rankLabel then rankLabel.Text = string.upper(rankName) .. "  [" .. rankCode .. "]" end
-    if usernameLabel then usernameLabel.Text = player.DisplayName .. "  •  @" .. player.Name end
+    local nameLabel = card:FindFirstChild("Name")
+    if rankLabel then
+        rankLabel.Text = string.upper(rankName) .. " [" .. rankCode .. "]"
+    end
+    if nameLabel then
+        nameLabel.Text = displayName .. "  •  @" .. player.Name
+    end
 end
 
 local function syncRank(player)
@@ -140,10 +121,12 @@ local function syncRank(player)
     if not data.found or not data.player then
         player:SetAttribute("USMARankCode", "UNASSIGNED")
         player:SetAttribute("USMARankName", "Unassigned")
+        player:SetAttribute("USMADisplayName", player.DisplayName)
     else
-        player:SetAttribute("USMARankCode", data.player.rank_code)
-        player:SetAttribute("USMARankName", data.player.rank_name)
-        print("[USMA] Synced " .. player.Name .. " as " .. data.player.rank_name)
+        player:SetAttribute("USMARankCode", data.player.rank_code or "UNASSIGNED")
+        player:SetAttribute("USMARankName", data.player.rank_name or "Unassigned")
+        player:SetAttribute("USMADisplayName", data.player.display_name or data.player.username or player.DisplayName)
+        print("[USMA] Synced " .. player.Name .. " as " .. tostring(data.player.rank_name))
     end
 
     updateOverhead(player)
@@ -152,20 +135,17 @@ end
 local function setupPlayer(player)
     player:SetAttribute("USMARankCode", "UNASSIGNED")
     player:SetAttribute("USMARankName", "Unassigned")
+    player:SetAttribute("USMADisplayName", player.DisplayName)
 
-    player:GetAttributeChangedSignal("USMARankCode"):Connect(function()
-        updateOverhead(player)
-    end)
-    player:GetAttributeChangedSignal("USMARankName"):Connect(function()
-        updateOverhead(player)
-    end)
-
-    player.CharacterAdded:Connect(function()
-        local character = player.Character
-        if character then
-            character:WaitForChild("Head", 10)
+    for _, attribute in ipairs({"USMARankCode", "USMARankName", "USMADisplayName"}) do
+        player:GetAttributeChangedSignal(attribute):Connect(function()
             updateOverhead(player)
-        end
+        end)
+    end
+
+    player.CharacterAdded:Connect(function(character)
+        character:WaitForChild("Head", 10)
+        updateOverhead(player)
         task.spawn(syncRank, player)
     end)
 
@@ -178,7 +158,6 @@ local function setupPlayer(player)
 
     task.spawn(syncRank, player)
 
-    -- Refresh from the dashboard periodically so promotions/demotions update in-game.
     task.spawn(function()
         while player.Parent == Players do
             task.wait(SYNC_INTERVAL)
