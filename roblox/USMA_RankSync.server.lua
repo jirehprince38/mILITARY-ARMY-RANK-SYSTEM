@@ -80,6 +80,13 @@ local function applyPlayerData(player)
     local nameTag, rankTag, frame, divisionTag, divisionRankTag, divisionIcon = getLabels(gui)
     if not nameTag then return end
 
+    -- Remove stale placeholder copy anywhere in this original BillboardGui.
+    for _, item in ipairs(gui:GetDescendants()) do
+        if item:IsA("TextLabel") and item.Text:upper() == "JOIN THE ARMY" then
+            item.Text = ""
+        end
+    end
+
     local rankCode = tostring(player:GetAttribute("USMARankCode") or DEFAULT_RANK)
     local displayName = tostring(player:GetAttribute("USMADisplayName") or player.DisplayName)
     local divisionName = tostring(player:GetAttribute("USMADivisionName") or DEFAULT_DIVISION)
