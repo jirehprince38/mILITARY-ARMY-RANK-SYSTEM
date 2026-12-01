@@ -20,7 +20,6 @@ export default function Home() {
     if (res.ok) {
       const data = await res.json();
       setPlayers(data.players); setRanks(data.ranks);
-      if (data.ranks.length) setRankCode(data.ranks[0].code);
     }
     setReady(true);
   }
@@ -35,6 +34,16 @@ export default function Home() {
     setMessage(`Updated @${data.player.username} to ${rankCode}.`);
     setUsername(""); await load();
   }
+
+  async function changeRank(player: Player, action: "promote" | "demote") {
+    setBusy(true); setMessage("");
+    const res = await fetch("/api/admin/players", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: player.roblox_user_id, action }) });
+    const data = await res.json(); setBusy(false);
+    if (!res.ok) { setMessage(data.error || "Unable to change rank."); return; }
+    setMessage(`@${data.player.username} is now ${data.player.rankName} (${data.player.rankCode}).`);
+    await load();
+  }
+
   const filtered = useMemo(() => players.filter(p => `${p.username} ${p.display_name} ${p.rank_name}`.toLowerCase().includes(search.toLowerCase())), [players, search]);
   if (!ready) return <main className="center"><div className="loader">USMA</div><p>Loading secure dashboard…</p></main>;
 
@@ -54,9 +63,9 @@ export default function Home() {
     <section className="panel">
       <div className="panel-head"><div><p className="eyebrow">ROSTER DATABASE</p><h2>Personnel records</h2></div><span className="count">{players.length} RECORDS</span></div>
       <input className="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search username or rank…" />
-      <div className="table-wrap"><table><thead><tr><th>PLAYER</th><th>ROBLOX USER ID</th><th>RANK</th><th>BRANCH</th></tr></thead><tbody>
-        {filtered.map(p => <tr key={p.roblox_user_id}><td><b>{p.display_name || p.username}</b><small>@{p.username}</small></td><td>{p.roblox_user_id}</td><td><span className="rank-pill">{p.rank_code}</span> {p.rank_name}</td><td>{p.tier}</td></tr>)}
-        {!filtered.length && <tr><td colSpan={4} className="empty">No personnel records found.</td></tr>}
+      <div className="table-wrap"><table><thead><tr><th>PLAYER</th><th>ROBLOX USER ID</th><th>RANK</th><th>BRANCH</th><th>ACTIONS</th></tr></thead><tbody>
+        {filtered.map(p => <tr key={p.roblox_user_id}><td><b>{p.display_name || p.username}</b><small>@{p.username}</small></td><td>{p.roblox_user_id}</td><td><span className="rank-pill">{p.rank_code}</span> {p.rank_name}</td><td>{p.tier}</td><td><div className="rank-actions"><button type="button" disabled={busy || p.rank_code === ranks[0]?.code} onClick={() => changeRank(p, "promote")}>Promote</button><button type="button" className="secondary" disabled={busy || p.rank_code === ranks[ranks.length - 1]?.code} onClick={() => changeRank(p, "demote")}>Demote</button></div></td></tr>)}
+        {!filtered.length && <tr><td colSpan={5} className="empty">No personnel records found.</td></tr>}
       </tbody></table></div>
     </section>
     <footer>USMA RANK MANAGEMENT SYSTEM <span>•</span> Secure personnel administration</footer>
