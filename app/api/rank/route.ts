@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   const userId = req.nextUrl.searchParams.get("userId") || "";
-  if (!/^\\d{1,20}$/.test(userId)) {
+  if (!/^\d{1,20}$/.test(userId)) {
     return NextResponse.json({ error: "A valid Roblox userId is required." }, { status: 400 });
   }
 
