@@ -11,6 +11,7 @@ local HttpService = game:GetService("HttpService")
 local API_URL = "https://rank-systemv2.vercel.app/api/rank?userId="
 local SYNC_INTERVAL = 15
 local DEFAULT_RANK = "CIVILIAN"
+local DEFAULT_RANK_DISPLAY = "Civilian (CIVILIAN)"
 local DEFAULT_DIVISION = "USAF"
 
 local template = script:WaitForChild("Overhead"):WaitForChild("BillboardGui")
@@ -60,7 +61,7 @@ local function getOrCreateOverhead(player, character)
 
     -- Clear the original placeholder texts so "JOIN THE ARMY" cannot remain visible.
     nameTag.Text = player.DisplayName
-    rankTag.Text = DEFAULT_RANK
+    rankTag.Text = DEFAULT_RANK_DISPLAY
     divisionTag.Text = DEFAULT_DIVISION
     divisionRankTag.Text = ""
     divisionIcon.Image = ""
@@ -95,7 +96,8 @@ local function applyPlayerData(player)
 
     -- Each label has ONE job. RankTag never receives division text.
     nameTag.Text = displayName
-    rankTag.Text = rankCode
+    local rankName = tostring(player:GetAttribute("USMARankName") or rankCode)
+    rankTag.Text = rankName .. " (" .. rankCode .. ")"
     divisionTag.Text = divisionName
     divisionRankTag.Text = divisionRank
     frame.Visible = true
@@ -111,6 +113,7 @@ end
 
 local function setDefaultAttributes(player)
     player:SetAttribute("USMARankCode", DEFAULT_RANK)
+    player:SetAttribute("USMARankName", "Civilian")
     player:SetAttribute("USMADisplayName", player.DisplayName)
     player:SetAttribute("USMADivisionName", DEFAULT_DIVISION)
     player:SetAttribute("USMADivisionRank", "")
@@ -152,6 +155,7 @@ local function syncRank(player)
         end
 
         player:SetAttribute("USMARankCode", rankCode)
+        player:SetAttribute("USMARankName", tostring(record.rank_name or rankCode))
         player:SetAttribute("USMADisplayName", tostring(record.display_name or record.username or player.DisplayName))
         player:SetAttribute("USMADivisionName", divisionName)
         player:SetAttribute("USMADivisionRank", tostring(record.division_rank or ""))
@@ -161,6 +165,7 @@ local function syncRank(player)
     elseif data.found == false then
         -- A player not yet registered appears as a new trainee.
         player:SetAttribute("USMARankCode", DEFAULT_RANK)
+        player:SetAttribute("USMARankName", "Civilian")
         player:SetAttribute("USMADisplayName", player.DisplayName)
         player:SetAttribute("USMADivisionName", DEFAULT_DIVISION)
         player:SetAttribute("USMADivisionRank", "")
@@ -178,6 +183,7 @@ local function setupPlayer(player)
 
     for _, attributeName in ipairs({
         "USMARankCode",
+        "USMARankName",
         "USMADisplayName",
         "USMADivisionName",
         "USMADivisionRank",
