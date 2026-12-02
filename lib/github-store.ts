@@ -8,6 +8,7 @@ export type StoredPlayer = {
   rank_name: string;
   tier: string;
   division_name: string;
+  subdivision_name?: string | null;
   division_rank: string | null;
   division_logo: string | null;
   updated_at: string;
@@ -74,16 +75,13 @@ export function rankCatalog() {
 }
 
 function decodeFileContent(content: string) {
-  return Buffer.from(content.replace(/\s/g, ""), "base64").toString("utf8");
+  return Buffer.from(content.replace(/\\s/g, ""), "base64").toString("utf8");
 }
 
 export async function readStore(): Promise<StoreData> {
   const { token, owner, repo, branch } = config();
   const url = `${API}/repos/${owner}/${repo}/contents/${FILE_PATH}?ref=${encodeURIComponent(branch)}`;
-  const response = await fetch(url, {
-    headers: headers(token),
-    cache: "no-store"
-  });
+  const response = await fetch(url, { headers: headers(token), cache: "no-store" });
 
   if (!response.ok) {
     const detail = await response.text();
@@ -99,9 +97,7 @@ export async function readStore(): Promise<StoreData> {
   return normalizeStore(JSON.parse(decodeFileContent(file.content)));
 }
 
-export async function updateStore(
-  mutate: (store: StoreData) => void
-): Promise<StoreData> {
+export async function updateStore(mutate: (store: StoreData) => void): Promise<StoreData> {
   const { token, owner, repo, branch } = config();
   const url = `${API}/repos/${owner}/${repo}/contents/${FILE_PATH}`;
 
@@ -119,7 +115,6 @@ export async function updateStore(
 
     const file = await readResponse.json();
     const store = normalizeStore(JSON.parse(decodeFileContent(String(file.content || ""))));
-
     mutate(store);
     store.updated_at = new Date().toISOString();
 
@@ -127,22 +122,13 @@ export async function updateStore(
     const writeResponse = await fetch(url, {
       method: "PUT",
       headers: headers(token, true),
-      body: JSON.stringify({
-        message: "Update USMA personnel records",
-        content,
-        sha: file.sha,
-        branch
-      }),
+      body: JSON.stringify({ message: "Update USMA personnel records", content, sha: file.sha, branch }),
       cache: "no-store"
     });
 
     if (writeResponse.ok) return store;
-
     const detail = await writeResponse.text();
-    if ((writeResponse.status === 409 || writeResponse.status === 422) && attempt < 3) {
-      continue;
-    }
-
+    if ((writeResponse.status === 409 || writeResponse.status === 422) && attempt < 3) continue;
     console.error("[USMA] GitHub storage write failed:", writeResponse.status, detail);
     throw new Error(`GitHub storage write failed (HTTP ${writeResponse.status}).`);
   }
