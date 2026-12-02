@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     const rank = rankCatalog().find(item => item.code === record.rank_code);
     const player = {
       ...record,
+      division_name: record.subdivision_name ? `${record.division_name} / ${record.subdivision_name}` : record.division_name,
       rank_name: rank?.name || record.rank_name || record.rank_code,
       tier: rank?.tier || record.tier || "Unknown"
     };
