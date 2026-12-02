@@ -47,7 +47,7 @@ function config() {
 function headers(token: string, json = false): HeadersInit {
   return {
     Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${token}`,
+    Authorization: \`Bearer \${token}\`,
     "X-GitHub-Api-Version": "2022-11-28",
     ...(json ? { "Content-Type": "application/json" } : {})
   };
@@ -73,9 +73,13 @@ export function rankCatalog() {
   ];
 }
 
+function decodeFileContent(content: string) {
+  return Buffer.from(content.replace(/\s/g, ""), "base64").toString("utf8");
+}
+
 export async function readStore(): Promise<StoreData> {
   const { token, owner, repo, branch } = config();
-  const url = `${API}/repos/${owner}/${repo}/contents/${FILE_PATH}?ref=${encodeURIComponent(branch)}`;
+  const url = \`\${API}/repos/\${owner}/\${repo}/contents/\${FILE_PATH}?ref=\${encodeURIComponent(branch)}\`;
   const response = await fetch(url, {
     headers: headers(token),
     cache: "no-store"
@@ -84,7 +88,7 @@ export async function readStore(): Promise<StoreData> {
   if (!response.ok) {
     const detail = await response.text();
     console.error("[USMA] GitHub storage read failed:", response.status, detail);
-    throw new Error(`GitHub storage read failed (HTTP ${response.status}).`);
+    throw new Error(\`GitHub storage read failed (HTTP \${response.status}).\`);
   }
 
   const file = await response.json();
@@ -92,19 +96,17 @@ export async function readStore(): Promise<StoreData> {
     throw new Error("GitHub storage file response was invalid.");
   }
 
-  const content = Buffer.from(file.content.replace(/\\n/g, ""), "base64").toString("utf8");
-  return normalizeStore(JSON.parse(content));
+  return normalizeStore(JSON.parse(decodeFileContent(file.content)));
 }
 
 export async function updateStore(
   mutate: (store: StoreData) => void
 ): Promise<StoreData> {
   const { token, owner, repo, branch } = config();
-  const url = `${API}/repos/${owner}/${repo}/contents/${FILE_PATH}`;
+  const url = \`\${API}/repos/\${owner}/\${repo}/contents/\${FILE_PATH}\`;
 
   for (let attempt = 0; attempt < 4; attempt++) {
-    const readUrl = `${url}?ref=${encodeURIComponent(branch)}`;
-    const readResponse = await fetch(readUrl, {
+    const readResponse = await fetch(\`\${url}?ref=\${encodeURIComponent(branch)}\`, {
       headers: headers(token),
       cache: "no-store"
     });
@@ -112,18 +114,16 @@ export async function updateStore(
     if (!readResponse.ok) {
       const detail = await readResponse.text();
       console.error("[USMA] GitHub storage read-before-write failed:", readResponse.status, detail);
-      throw new Error(`GitHub storage read failed (HTTP ${readResponse.status}).`);
+      throw new Error(\`GitHub storage read failed (HTTP \${readResponse.status}).\`);
     }
 
     const file = await readResponse.json();
-    const store = normalizeStore(JSON.parse(
-      Buffer.from(String(file.content || "").replace(/\\n/g, ""), "base64").toString("utf8")
-    ));
+    const store = normalizeStore(JSON.parse(decodeFileContent(String(file.content || ""))));
 
     mutate(store);
     store.updated_at = new Date().toISOString();
 
-    const content = Buffer.from(JSON.stringify(store, null, 2) + "\\n", "utf8").toString("base64");
+    const content = Buffer.from(JSON.stringify(store, null, 2) + "\n", "utf8").toString("base64");
     const writeResponse = await fetch(url, {
       method: "PUT",
       headers: headers(token, true),
@@ -144,7 +144,7 @@ export async function updateStore(
     }
 
     console.error("[USMA] GitHub storage write failed:", writeResponse.status, detail);
-    throw new Error(`GitHub storage write failed (HTTP ${writeResponse.status}).`);
+    throw new Error(\`GitHub storage write failed (HTTP \${writeResponse.status}).\`);
   }
 
   throw new Error("GitHub storage changed repeatedly. Please retry the action.");
