@@ -1,5 +1,5 @@
 export const RANKS = [
-  ["RCT","Recruit","Enlisted"],["PVT","Private","Enlisted"],["PFC","Private First Class","Enlisted"],
+  ["RC","Recruit","Enlisted"],["PVT","Private","Enlisted"],["PFC","Private First Class","Enlisted"],
   ["CPL","Corporal","Enlisted"],["SGT","Sergeant","Enlisted"],["SSG","Staff Sergeant","Enlisted"],
   ["SFC","Sergeant First Class","Enlisted"],["MSG","Master Sergeant","Enlisted"],
   ["1SG","First Sergeant","Enlisted"],["SGM","Sergeant Major","Enlisted"],
