@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
 
   if (action === "promote" || action === "demote") {
     const userId = String(body.userId || "");
-    if (!/^\\d{1,20}$/.test(userId)) {
+    if (!/^\d{1,20}$/.test(userId)) {
       return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
     }
 
@@ -160,7 +160,7 @@ export async function POST(req: NextRequest) {
   if (displayNameInput.length > 40 || divisionName.length > 50 || (resolvedDivisionRank || "").length > 100 || divisionLogo.length > 300) {
     return NextResponse.json({ error: "One of the name or division fields is too long." }, { status: 400 });
   }
-  if (divisionLogo && !/^(rbxassetid:\\/\\/\\d+|https:\\/\\/)/i.test(divisionLogo)) {
+  if (divisionLogo && !/^(rbxassetid:\/\/\d+|https:\/\/)/i.test(divisionLogo)) {
     return NextResponse.json({ error: "Division logo must be an rbxassetid:// or HTTPS image reference." }, { status: 400 });
   }
 
