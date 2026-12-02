@@ -75,7 +75,7 @@ export function rankCatalog() {
 }
 
 function decodeFileContent(content: string) {
-  return Buffer.from(content.replace(/\\s/g, ""), "base64").toString("utf8");
+  return Buffer.from(content.replace(/\s/g, ""), "base64").toString("utf8");
 }
 
 export async function readStore(): Promise<StoreData> {
