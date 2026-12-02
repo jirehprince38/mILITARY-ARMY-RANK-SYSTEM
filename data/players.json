@@ -7,11 +7,12 @@
       "rank_code": "PVT",
       "rank_name": "Private",
       "tier": "Enlisted",
-      "division_name": "USMA",
-      "division_rank": null,
+      "division_name": "USME",
+      "division_rank": "Probationary Drill Instructor (PDI)",
       "division_logo": null,
-      "updated_at": "2026-12-02T05:31:58.663Z",
-      "updated_by": "dashboard-admin"
+      "updated_at": "2026-12-02T08:52:08.805Z",
+      "updated_by": "dashboard-admin",
+      "subdivision_name": null
     }
   ],
   "audit": [
@@ -30,7 +31,15 @@
       "new_rank_code": "PVT",
       "changed_by": "dashboard-admin",
       "changed_at": "2026-12-02T05:31:58.663Z"
+    },
+    {
+      "roblox_user_id": "1929393712",
+      "username": "prince_jireh16341",
+      "old_rank_code": "PVT",
+      "new_rank_code": "PVT",
+      "changed_by": "dashboard-admin",
+      "changed_at": "2026-12-02T08:52:08.805Z"
     }
   ],
-  "updated_at": "2026-12-02T05:31:58.663Z"
+  "updated_at": "2026-12-02T08:52:08.805Z"
 }
