@@ -10,7 +10,9 @@ function errorResponse(error: unknown, fallback: string) {
     return NextResponse.json({ error: message }, { status: 409 });
   }
   console.error("[USMA] Personnel API failed:", error);
-  return NextResponse.json({ error: fallback }, { status: 503 });
+  // Return the safe, sanitized error message from github-store (for example HTTP 401/403/404)
+  // instead of incorrectly labeling every storage failure as missing environment variables.
+  return NextResponse.json({ error: message || fallback }, { status: 503 });
 }
 
 export async function GET() {
