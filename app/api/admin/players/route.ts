@@ -1,109 +1,107 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { RANKS } from "@/lib/ranks";
+import { rankCatalog, readStore, updateStore, type StoredPlayer } from "@/lib/github-store";
+
+export const runtime = "nodejs";
+
+function errorResponse(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : fallback;
+  if (message === "Player record not found.") return NextResponse.json({ error: message }, { status: 404 });
+  if (message === "Already at the highest rank." || message === "Already at the lowest status.") {
+    return NextResponse.json({ error: message }, { status: 409 });
+  }
+  console.error("[USMA] Personnel API failed:", error);
+  return NextResponse.json({ error: fallback }, { status: 503 });
+}
 
 export async function GET() {
   try {
-    const sql = db();
-    await sql`
-      INSERT INTO ranks (code, name, tier, sort_order)
-      VALUES ('CIVILIAN', 'Civilian', 'Pre-Enlistment', 0)
-      ON CONFLICT (code) DO UPDATE SET
-        name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order
-    `;
+    const store = await readStore();
+    const ranks = rankCatalog();
+    const rankMap = new Map(ranks.map(rank => [rank.code, rank]));
+    const players = [...store.players]
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .slice(0, 250)
+      .map(player => {
+        const rank = rankMap.get(player.rank_code);
+        return {
+          ...player,
+          rank_name: rank?.name || player.rank_name || player.rank_code,
+          tier: rank?.tier || player.tier || "Unknown"
+        };
+      });
 
-    for (const [index, rank] of RANKS.entries()) {
-      await sql`
-        INSERT INTO ranks (code, name, tier, sort_order)
-        VALUES (${rank[0]}, ${rank[1]}, ${rank[2]}, ${index + 1})
-        ON CONFLICT (code) DO UPDATE SET
-          name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order
-      `;
-    }
-
-    const players = await sql`
-      SELECT p.roblox_user_id, p.username, p.display_name, p.rank_code,
-             COALESCE(r.name, p.rank_code) AS rank_name,
-             COALESCE(r.tier, 'Unknown') AS tier,
-             p.division_name, p.division_rank, p.division_logo, p.updated_at
-      FROM players p
-      LEFT JOIN ranks r ON r.code = p.rank_code
-      ORDER BY p.updated_at DESC LIMIT 250
-    `;
-    const ranks = await sql`SELECT code, name, tier, sort_order FROM ranks ORDER BY sort_order`;
-    return NextResponse.json({ players, ranks }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ players, ranks }, {
+      headers: { "Cache-Control": "no-store, max-age=0" }
+    });
   } catch (error) {
-    console.error("[USMA] Admin roster GET failed:", error);
-    return NextResponse.json({ error: "Database unavailable. Run database/schema.sql and configure DATABASE_URL." }, { status: 503 });
+    return errorResponse(error, "GitHub storage unavailable. Check the server environment variables.");
   }
 }
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const action = body.action;
+  const ranks = rankCatalog();
 
   if (action === "promote" || action === "demote") {
     const userId = String(body.userId || "");
-    if (!/^\d{1,20}$/.test(userId)) {
+    if (!/^\\d{1,20}$/.test(userId)) {
       return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
     }
 
+    let changedPlayer: StoredPlayer | undefined;
     try {
-      const sql = db();
-      const current = await sql`
-        SELECT p.username, p.rank_code, r.sort_order
-        FROM players p
-        JOIN ranks r ON r.code = p.rank_code
-        WHERE p.roblox_user_id = ${userId}
-        LIMIT 1
-      `;
-      if (!current.length) {
-        return NextResponse.json({ error: "Player record not found." }, { status: 404 });
-      }
+      await updateStore(store => {
+        const player = store.players.find(item => item.roblox_user_id === userId);
+        if (!player) throw new Error("Player record not found.");
 
-      // Sort order ascends from CIVILIAN (0) through GA (28).
-      const nextOrder = Number(current[0].sort_order) + (action === "promote" ? 1 : -1);
-      const next = await sql`
-        SELECT code, name FROM ranks WHERE sort_order = ${nextOrder} LIMIT 1
-      `;
-      if (!next.length) {
-        return NextResponse.json({
-          error: action === "promote" ? "Already at the highest rank." : "Already at the lowest status."
-        }, { status: 409 });
-      }
+        const currentOrder = ranks.find(rank => rank.code === player.rank_code)?.sort_order;
+        if (currentOrder === undefined) throw new Error("Player has an unknown rank code.");
 
-      const nextCode = String(next[0].code);
-      const nextDivision = nextCode === "CIVILIAN" ? "USAF" : "USMA";
-      const divisionChanged = (current[0].rank_code === "CIVILIAN") !== (nextCode === "CIVILIAN");
+        const nextOrder = currentOrder + (action === "promote" ? 1 : -1);
+        const nextRank = ranks.find(rank => rank.sort_order === nextOrder);
+        if (!nextRank) {
+          throw new Error(action === "promote" ? "Already at the highest rank." : "Already at the lowest status.");
+        }
 
-      await sql`
-        UPDATE players
-        SET rank_code = ${nextCode},
-            division_name = ${nextDivision},
-            division_rank = CASE WHEN ${divisionChanged} THEN NULL ELSE division_rank END,
-            division_logo = CASE WHEN ${divisionChanged} THEN NULL ELSE division_logo END,
-            updated_at = NOW(),
-            updated_by = 'dashboard-admin'
-        WHERE roblox_user_id = ${userId}
-      `;
+        const oldCode = player.rank_code;
+        const nextDivision = nextRank.code === "CIVILIAN" ? "USAF" : "USMA";
+        const divisionChanged = (oldCode === "CIVILIAN") !== (nextRank.code === "CIVILIAN");
 
-      await sql`
-        INSERT INTO rank_audit (roblox_user_id, username, old_rank_code, new_rank_code, changed_by)
-        VALUES (${userId}, ${current[0].username}, ${current[0].rank_code}, ${nextCode}, 'dashboard-admin')
-      `;
+        player.rank_code = nextRank.code;
+        player.rank_name = nextRank.name;
+        player.tier = nextRank.tier;
+        player.division_name = nextDivision;
+        if (divisionChanged) {
+          player.division_rank = null;
+          player.division_logo = null;
+        }
+        player.updated_at = new Date().toISOString();
+        player.updated_by = "dashboard-admin";
 
+        store.audit.push({
+          roblox_user_id: userId,
+          username: player.username,
+          old_rank_code: oldCode,
+          new_rank_code: nextRank.code,
+          changed_by: "dashboard-admin",
+          changed_at: player.updated_at
+        });
+        changedPlayer = { ...player };
+      });
+
+      if (!changedPlayer) throw new Error("Rank update did not complete.");
       return NextResponse.json({
         ok: true,
         player: {
-          username: current[0].username,
-          rankCode: nextCode,
-          rankName: next[0].name,
-          divisionName: nextDivision
+          username: changedPlayer.username,
+          rankCode: changedPlayer.rank_code,
+          rankName: changedPlayer.rank_name,
+          divisionName: changedPlayer.division_name
         }
       }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
-      console.error("[USMA] Promote/demote failed:", error);
-      return NextResponse.json({ error: "Could not change rank. Check database setup." }, { status: 503 });
+      return errorResponse(error, "Could not change rank. Check GitHub storage configuration.");
     }
   }
 
@@ -113,15 +111,16 @@ export async function POST(req: NextRequest) {
   const requestedDivision = typeof body.divisionName === "string" ? body.divisionName.trim() : "";
   const divisionRank = typeof body.divisionRank === "string" ? body.divisionRank.trim() : "";
   const divisionLogo = typeof body.divisionLogo === "string" ? body.divisionLogo.trim() : "";
+  const selectedRank = ranks.find(rank => rank.code === rankCode);
   const divisionName = requestedDivision || (rankCode === "CIVILIAN" ? "USAF" : "USMA");
 
-  if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || !/^[A-Z0-9]{2,8}$/.test(rankCode)) {
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || !selectedRank) {
     return NextResponse.json({ error: "Enter a valid Roblox username and rank." }, { status: 400 });
   }
   if (displayNameInput.length > 40 || divisionName.length > 50 || divisionRank.length > 60 || divisionLogo.length > 300) {
     return NextResponse.json({ error: "One of the name or division fields is too long." }, { status: 400 });
   }
-  if (divisionLogo && !/^(rbxassetid:\/\/\d+|https:\/\/)/i.test(divisionLogo)) {
+  if (divisionLogo && !/^(rbxassetid:\\/\\/\\d+|https:\\/\\/)/i.test(divisionLogo)) {
     return NextResponse.json({ error: "Division logo must be an rbxassetid:// or HTTPS image reference." }, { status: 400 });
   }
 
@@ -141,56 +140,66 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Roblox username not found." }, { status: 404 });
     }
 
-    const sql = db();
-    const validRank = await sql`SELECT code FROM ranks WHERE code = ${rankCode} LIMIT 1`;
-    if (!validRank.length) {
-      return NextResponse.json({ error: "Unknown rank code." }, { status: 400 });
-    }
-
-    const previous = await sql`
-      SELECT rank_code FROM players WHERE roblox_user_id = ${String(account.id)} LIMIT 1
-    `;
+    const userId = String(account.id);
     const displayName = displayNameInput || account.displayName || account.name;
+    let savedPlayer: StoredPlayer | undefined;
 
-    await sql`
-      INSERT INTO players (
-        roblox_user_id, username, display_name, rank_code,
-        division_name, division_rank, division_logo, updated_at, updated_by
-      )
-      VALUES (
-        ${String(account.id)}, ${account.name}, ${displayName}, ${rankCode},
-        ${divisionName}, ${divisionRank || null}, ${divisionLogo || null},
-        NOW(), 'dashboard-admin'
-      )
-      ON CONFLICT (roblox_user_id) DO UPDATE SET
-        username = EXCLUDED.username,
-        display_name = EXCLUDED.display_name,
-        rank_code = EXCLUDED.rank_code,
-        division_name = EXCLUDED.division_name,
-        division_rank = EXCLUDED.division_rank,
-        division_logo = EXCLUDED.division_logo,
-        updated_at = NOW(),
-        updated_by = 'dashboard-admin'
-    `;
+    await updateStore(store => {
+      const previous = store.players.find(player => player.roblox_user_id === userId);
+      const now = new Date().toISOString();
+      const player: StoredPlayer = {
+        roblox_user_id: userId,
+        username: account.name,
+        display_name: displayName,
+        rank_code: rankCode,
+        rank_name: selectedRank.name,
+        tier: selectedRank.tier,
+        division_name: divisionName,
+        division_rank: divisionRank || null,
+        division_logo: divisionLogo || null,
+        updated_at: now,
+        updated_by: "dashboard-admin"
+      };
 
-    await sql`
-      INSERT INTO rank_audit (roblox_user_id, username, old_rank_code, new_rank_code, changed_by)
-      VALUES (${String(account.id)}, ${account.name}, ${previous[0]?.rank_code || null}, ${rankCode}, 'dashboard-admin')
-    `;
+      if (previous) {
+        const oldCode = previous.rank_code;
+        Object.assign(previous, player);
+        savedPlayer = { ...previous };
+        store.audit.push({
+          roblox_user_id: userId,
+          username: account.name,
+          old_rank_code: oldCode,
+          new_rank_code: rankCode,
+          changed_by: "dashboard-admin",
+          changed_at: now
+        });
+      } else {
+        store.players.push(player);
+        savedPlayer = { ...player };
+        store.audit.push({
+          roblox_user_id: userId,
+          username: account.name,
+          old_rank_code: null,
+          new_rank_code: rankCode,
+          changed_by: "dashboard-admin",
+          changed_at: now
+        });
+      }
+    });
 
+    if (!savedPlayer) throw new Error("Personnel record was not saved.");
     return NextResponse.json({
       ok: true,
       player: {
-        userId: account.id,
-        username: account.name,
-        displayName,
-        rankCode,
-        rankName: validRank[0].name,
-        divisionName
+        userId: Number(savedPlayer.roblox_user_id),
+        username: savedPlayer.username,
+        displayName: savedPlayer.display_name,
+        rankCode: savedPlayer.rank_code,
+        rankName: savedPlayer.rank_name,
+        divisionName: savedPlayer.division_name
       }
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("[USMA] Save player failed:", error);
-    return NextResponse.json({ error: "Could not save player. Check database setup and server logs." }, { status: 503 });
+    return errorResponse(error, "Could not save player. Check GitHub storage configuration.");
   }
 }
