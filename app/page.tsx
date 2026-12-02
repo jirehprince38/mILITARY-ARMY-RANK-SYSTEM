@@ -93,13 +93,13 @@ export default function Home() {
     <header className="topbar">
       <div className="brand">
         <div className="mini-crest">U</div>
-        <div><b>USMA</b><span>RANK MANAGEMENT SYSTEM</span></div>
+        <div><b>USMA</b><span>UNITED STATES OF ARMY ACADEMY</span></div>
       </div>
     </header>
 
     <section className="hero">
       <p className="eyebrow">PERSONNEL COMMAND</p>
-      <h1>Command Dashboard</h1>
+      <h1>United States of Army Academy</h1>
       <p className="muted">Register trainees as CIVILIAN / USAF. After reviewing the instructor's proof, promote them to Recruit / USMA.</p>
     </section>
 
