@@ -31,6 +31,17 @@ CREATE TABLE IF NOT EXISTS rank_audit (
   changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Migrate the former Recruit code RCT to RC without losing existing personnel/audit records.
+-- Move the legacy row out of the way first because sort_order is unique.
+UPDATE ranks SET sort_order = 1001 WHERE code = 'RCT';
+INSERT INTO ranks (code, name, tier, sort_order)
+VALUES ('RC', 'Recruit', 'Enlisted', 1)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order;
+UPDATE players SET rank_code = 'RC' WHERE rank_code = 'RCT';
+UPDATE rank_audit SET new_rank_code = 'RC' WHERE new_rank_code = 'RCT';
+DELETE FROM ranks WHERE code = 'RCT';
+
 -- Special pre-enlistment status. The 28 official military ranks remain unchanged.
 INSERT INTO ranks (code, name, tier, sort_order)
 VALUES ('CIVILIAN', 'Civilian', 'Pre-Enlistment', 0)
@@ -38,7 +49,7 @@ ON CONFLICT (code) DO UPDATE SET
   name = EXCLUDED.name, tier = EXCLUDED.tier, sort_order = EXCLUDED.sort_order;
 
 INSERT INTO ranks (code, name, tier, sort_order) VALUES
-('RCT','Recruit','Enlisted',1),
+('RC','Recruit','Enlisted',1),
 ('PVT','Private','Enlisted',2),
 ('PFC','Private First Class','Enlisted',3),
 ('CPL','Corporal','Enlisted',4),
