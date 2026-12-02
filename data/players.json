@@ -4,13 +4,13 @@
       "roblox_user_id": "1929393712",
       "username": "prince_jireh16341",
       "display_name": "Franklin",
-      "rank_code": "RC",
-      "rank_name": "Recruit",
+      "rank_code": "PVT",
+      "rank_name": "Private",
       "tier": "Enlisted",
       "division_name": "USMA",
       "division_rank": null,
       "division_logo": null,
-      "updated_at": "2026-12-02T05:31:26.491Z",
+      "updated_at": "2026-12-02T05:31:58.663Z",
       "updated_by": "dashboard-admin"
     }
   ],
@@ -22,7 +22,15 @@
       "new_rank_code": "RC",
       "changed_by": "dashboard-admin",
       "changed_at": "2026-12-02T05:31:26.491Z"
+    },
+    {
+      "roblox_user_id": "1929393712",
+      "username": "prince_jireh16341",
+      "old_rank_code": "RC",
+      "new_rank_code": "PVT",
+      "changed_by": "dashboard-admin",
+      "changed_at": "2026-12-02T05:31:58.663Z"
     }
   ],
-  "updated_at": "2026-12-02T05:31:26.491Z"
+  "updated_at": "2026-12-02T05:31:58.663Z"
 }
