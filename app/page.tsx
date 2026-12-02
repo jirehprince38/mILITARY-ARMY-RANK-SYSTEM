@@ -100,7 +100,7 @@ export default function Home() {
     <section className="hero">
       <p className="eyebrow">PERSONNEL COMMAND</p>
       <h1>United States of Army Academy</h1>
-      <p className="muted">Register trainees as CIVILIAN / USAF. After reviewing the instructor's proof, promote them to Recruit / USMA.</p>
+      <p className="muted">Register trainees as CIVILIAN / USAF. After reviewing the instructor's proof, promote them to Recruit (RC) / USMA.</p>
     </section>
 
     <section className="stats">
@@ -125,7 +125,7 @@ export default function Home() {
         <button disabled={busy || !ranks.length || !username.trim()}>{busy ? "Saving…" : "Save personnel"}</button>
       </form>
       {message && <p className="notice">{message}</p>}
-      <p className="muted">Default is CIVILIAN / USAF. You review the instructor's screenshot yourself, then use Promote to approve the trainee as RCT / USMA.</p>
+      <p className="muted">Default is CIVILIAN / USAF. You review the instructor's screenshot yourself, then use Promote to approve the trainee as Recruit (RC) / USMA.</p>
     </section>
 
     <section className="panel">
@@ -140,7 +140,7 @@ export default function Home() {
           <tbody>
             {filtered.map(p => <tr key={p.roblox_user_id}>
               <td><b>{p.display_name || p.username}</b><small>@{p.username}</small></td>
-              <td><span className="rank-pill">{p.rank_code}</span> {p.rank_name}<small>{p.division_name || "No division"}</small></td>
+              <td><span className="rank-pill">{p.rank_name} ({p.rank_code})</span><small>{p.division_name || "No division"}</small></td>
               <td><div className="rank-actions">
                 <button type="button" disabled={busy || p.rank_code === "GA"} onClick={() => changeRank(p, "promote")}>{p.rank_code === "CIVILIAN" ? "Approve → Recruit" : "Promote"}</button>
                 <button type="button" className="secondary" disabled={busy || p.rank_code === "CIVILIAN"} onClick={() => changeRank(p, "demote")}>Demote</button>
@@ -152,6 +152,6 @@ export default function Home() {
       </div>
     </section>
 
-    <footer>USMA RANK MANAGEMENT SYSTEM <span>•</span> Personnel rank administration</footer>
+    <footer>UNITED STATES OF ARMY ACADEMY <span>•</span> RANK MANAGEMENT SYSTEM</footer>
   </main>;
 }
