@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rankCatalog, readStore, updateStore, type StoredPlayer } from "@/lib/github-store";
+import { USME_RANK_TRACKS, getUSMERankCatalog } from "@/lib/divisions";
 
 export const runtime = "nodejs";
 
@@ -10,8 +11,6 @@ function errorResponse(error: unknown, fallback: string) {
     return NextResponse.json({ error: message }, { status: 409 });
   }
   console.error("[USMA] Personnel API failed:", error);
-  // Return the safe, sanitized error message from github-store (for example HTTP 401/403/404)
-  // instead of incorrectly labeling every storage failure as missing environment variables.
   return NextResponse.json({ error: message || fallback }, { status: 503 });
 }
 
@@ -32,9 +31,17 @@ export async function GET() {
         };
       });
 
-    return NextResponse.json({ players, ranks }, {
-      headers: { "Cache-Control": "no-store, max-age=0" }
-    });
+    return NextResponse.json({
+      players,
+      ranks,
+      divisions: {
+        USME: Object.entries(USME_RANK_TRACKS).map(([code, track]) => ({
+          code,
+          name: track.name,
+          ranks: track.ranks.map(([rankCode, name]) => ({ code: rankCode, name }))
+        }))
+      }
+    }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     return errorResponse(error, "GitHub storage unavailable. Check the server environment variables.");
   }
@@ -47,7 +54,7 @@ export async function POST(req: NextRequest) {
 
   if (action === "promote" || action === "demote") {
     const userId = String(body.userId || "");
-    if (!/^\d{1,20}$/.test(userId)) {
+    if (!/^\\d{1,20}$/.test(userId)) {
       return NextResponse.json({ error: "Invalid Roblox UserId." }, { status: 400 });
     }
 
@@ -67,14 +74,17 @@ export async function POST(req: NextRequest) {
         }
 
         const oldCode = player.rank_code;
-        const nextDivision = nextRank.code === "CIVILIAN" ? "USAF" : "USMA";
-        const divisionChanged = (oldCode === "CIVILIAN") !== (nextRank.code === "CIVILIAN");
-
         player.rank_code = nextRank.code;
         player.rank_name = nextRank.name;
         player.tier = nextRank.tier;
-        player.division_name = nextDivision;
-        if (divisionChanged) {
+        if (nextRank.code === "CIVILIAN") {
+          player.division_name = "USAF";
+          player.subdivision_name = null;
+          player.division_rank = null;
+          player.division_logo = null;
+        } else if (oldCode === "CIVILIAN") {
+          player.division_name = "USMA";
+          player.subdivision_name = null;
           player.division_rank = null;
           player.division_logo = null;
         }
@@ -99,7 +109,9 @@ export async function POST(req: NextRequest) {
           username: changedPlayer.username,
           rankCode: changedPlayer.rank_code,
           rankName: changedPlayer.rank_name,
-          divisionName: changedPlayer.division_name
+          divisionName: changedPlayer.division_name,
+          subdivisionName: changedPlayer.subdivision_name || null,
+          divisionRank: changedPlayer.division_rank || null
         }
       }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
@@ -110,19 +122,45 @@ export async function POST(req: NextRequest) {
   const username = typeof body.username === "string" ? body.username.trim() : "";
   const displayNameInput = typeof body.displayName === "string" ? body.displayName.trim() : "";
   const rankCode = typeof body.rankCode === "string" ? body.rankCode.trim().toUpperCase() : "CIVILIAN";
-  const requestedDivision = typeof body.divisionName === "string" ? body.divisionName.trim() : "";
+  const requestedDivision = typeof body.divisionName === "string" ? body.divisionName.trim().toUpperCase() : "";
+  const requestedTrack = typeof body.subdivisionName === "string" ? body.subdivisionName.trim().toUpperCase() : "MAIN";
+  const divisionRankCode = typeof body.divisionRankCode === "string" ? body.divisionRankCode.trim().toUpperCase() : "";
   const divisionRank = typeof body.divisionRank === "string" ? body.divisionRank.trim() : "";
   const divisionLogo = typeof body.divisionLogo === "string" ? body.divisionLogo.trim() : "";
   const selectedRank = ranks.find(rank => rank.code === rankCode);
-  const divisionName = requestedDivision || (rankCode === "CIVILIAN" ? "USAF" : "USMA");
+
+  let divisionName = requestedDivision || (rankCode === "CIVILIAN" ? "USAF" : "USMA");
+  let subdivisionName: string | null = null;
+  let resolvedDivisionRank: string | null = divisionRank || null;
 
   if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || !selectedRank) {
     return NextResponse.json({ error: "Enter a valid Roblox username and rank." }, { status: 400 });
   }
-  if (displayNameInput.length > 40 || divisionName.length > 50 || divisionRank.length > 60 || divisionLogo.length > 300) {
+
+  if (!["USAF", "USMA", "USME"].includes(divisionName)) {
+    return NextResponse.json({ error: "Choose a valid division." }, { status: 400 });
+  }
+
+  if (divisionName === "USME") {
+    const track = USME_RANK_TRACKS[requestedTrack as keyof typeof USME_RANK_TRACKS];
+    if (!track) return NextResponse.json({ error: "Choose a valid USME rank track." }, { status: 400 });
+    const selectedDivisionRank = getUSMERankCatalog().find(rank =>
+      rank.track_code === requestedTrack && rank.code === divisionRankCode
+    );
+    if (!selectedDivisionRank) {
+      return NextResponse.json({ error: "Choose a valid rank for the selected USME section." }, { status: 400 });
+    }
+    subdivisionName = requestedTrack === "MAIN" ? null : requestedTrack;
+    resolvedDivisionRank = `${selectedDivisionRank.name} (${selectedDivisionRank.code})`;
+  } else {
+    subdivisionName = null;
+    resolvedDivisionRank = divisionRank || null;
+  }
+
+  if (displayNameInput.length > 40 || divisionName.length > 50 || (resolvedDivisionRank || "").length > 100 || divisionLogo.length > 300) {
     return NextResponse.json({ error: "One of the name or division fields is too long." }, { status: 400 });
   }
-  if (divisionLogo && !/^(rbxassetid:\/\/\d+|https:\/\/)/i.test(divisionLogo)) {
+  if (divisionLogo && !/^(rbxassetid:\\/\\/\\d+|https:\\/\\/)/i.test(divisionLogo)) {
     return NextResponse.json({ error: "Division logo must be an rbxassetid:// or HTTPS image reference." }, { status: 400 });
   }
 
@@ -157,7 +195,8 @@ export async function POST(req: NextRequest) {
         rank_name: selectedRank.name,
         tier: selectedRank.tier,
         division_name: divisionName,
-        division_rank: divisionRank || null,
+        subdivision_name: subdivisionName,
+        division_rank: resolvedDivisionRank,
         division_logo: divisionLogo || null,
         updated_at: now,
         updated_by: "dashboard-admin"
@@ -198,7 +237,9 @@ export async function POST(req: NextRequest) {
         displayName: savedPlayer.display_name,
         rankCode: savedPlayer.rank_code,
         rankName: savedPlayer.rank_name,
-        divisionName: savedPlayer.division_name
+        divisionName: savedPlayer.division_name,
+        subdivisionName: savedPlayer.subdivision_name,
+        divisionRank: savedPlayer.division_rank
       }
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
